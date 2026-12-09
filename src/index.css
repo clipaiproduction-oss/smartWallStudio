@@ -1,0 +1,69 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  html,
+  body,
+  #root {
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    font-family: 'Cairo', system-ui, -apple-system, sans-serif;
+    background-color: #12100e;
+    color: #f5f0ea;
+  }
+}
+
+.font-mono-nums {
+  font-family: 'IBM Plex Mono', ui-monospace, SFMono-Regular, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Studio glass panels: solid fallback on software WebGL, real blur on GPU */
+.studio-glass {
+  background: rgba(20, 17, 15, 0.88);
+  border: 1px solid rgba(255, 224, 182, 0.14);
+  box-shadow: 0 18px 42px -12px rgba(0, 0, 0, 0.65);
+}
+
+html:not(.software-gl) .studio-glass {
+  background: rgba(20, 17, 15, 0.76);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+}
+
+/* Custom sleek scrollbar */
+.studio-scroll::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+.studio-scroll::-webkit-scrollbar-track {
+  background: rgba(0, 0, 0, 0.15);
+}
+.studio-scroll::-webkit-scrollbar-thumb {
+  background: rgba(217, 155, 78, 0.4);
+  border-radius: 9999px;
+}
+.studio-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(217, 155, 78, 0.65);
+}
+
+@media print {
+  body {
+    overflow: visible !important;
+    background: #ffffff !important;
+    color: #111827 !important;
+  }
+  .no-print {
+    display: none !important;
+  }
+  .print-only {
+    display: block !important;
+  }
+}

@@ -1,0 +1,1597 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>تصميم غرفة معيشة مودرن ثلاثية الأبعاد</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- استيراد مكتبة Three.js وأدوات التحكم بالكاميرا وتحريك المجسمات -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/TransformControls.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            font-family: 'Cairo', sans-serif;
+            background-color: #1a1512;
+            user-select: none;
+        }
+        #canvas-container {
+            width: 100vw;
+            height: 100vh;
+            display: block;
+        }
+        /* تأثير زجاجي لواجهة التحكم */
+        .glass-panel {
+            background: rgba(26, 21, 18, 0.82);
+            backdrop-filter: blur(14px);
+            -webkit-backdrop-filter: blur(14px);
+            border: 1px solid rgba(255, 215, 160, 0.22);
+        }
+        /* شريط تمرير مخصص لقائمة الأثاث */
+        ::-webkit-scrollbar {
+            width: 5px;
+        }
+        ::-webkit-scrollbar-track {
+            background: rgba(0, 0, 0, 0.2);
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(217, 119, 6, 0.5);
+            border-radius: 10px;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- حاوية العرض ثلاثي الأبعاد -->
+    <div id="canvas-container"></div>
+
+    <!-- واجهة المستخدم العلوية -->
+    <div class="fixed top-4 right-4 left-4 flex flex-col lg:flex-row justify-between items-start lg:items-center gap-3 pointer-events-none z-10">
+        <div class="glass-panel text-amber-50 px-4 py-2.5 rounded-2xl shadow-xl pointer-events-auto flex items-center gap-3">
+            <div>
+                <h1 class="text-base sm:text-lg font-bold text-amber-200 flex items-center gap-2">
+                    <span>📐 استوديو التصميم الداخلي 3D</span>
+                    <span class="text-[11px] bg-amber-600/40 border border-amber-400/40 text-amber-200 px-2 py-0.5 rounded-full">وضع المهندس</span>
+                </h1>
+                <p class="text-xs text-stone-300">انقر على أي قطعة أثاث لنقلها أو تدويرها أو إخفائها</p>
+            </div>
+        </div>
+
+        <!-- أزرار التحكم بالمشهد والتنقل بين الغرف -->
+        <div class="glass-panel p-2 rounded-2xl shadow-xl flex flex-wrap gap-1.5 pointer-events-auto max-w-full">
+            <button id="btn-cam-overview" class="px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-amber-600/90 hover:bg-amber-500 text-white transition shadow">
+                🏠 المخطط
+            </button>
+            <button id="btn-cam-main" class="px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-stone-700/80 hover:bg-stone-600 text-amber-100 transition">
+                🛋️ المعيشة
+            </button>
+            <button id="btn-cam-dining" class="px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-stone-700/80 hover:bg-stone-600 text-amber-100 transition">
+                🍽️ المطبخ
+            </button>
+            <button id="btn-cam-bedroom" class="px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-stone-700/80 hover:bg-stone-600 text-amber-100 transition">
+                🛏️ النوم
+            </button>
+            <button id="btn-cam-bath" class="px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-stone-700/80 hover:bg-stone-600 text-amber-100 transition">
+                🚿 الحمام
+            </button>
+            <div class="w-px h-6 bg-stone-600/60 self-center mx-0.5"></div>
+            <button id="btn-toggle-lights" class="px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-amber-900/80 hover:bg-amber-800 border border-amber-500/40 text-amber-200 transition">
+                💡 الإضاءة
+            </button>
+            <button id="btn-toggle-roof" class="px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-stone-800/90 hover:bg-stone-700 border border-stone-500/40 text-stone-200 transition">
+                👁️ السقف
+            </button>
+            <button id="btn-undo" title="تراجع عن آخر حركة (Ctrl+Z)" class="px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-stone-800/90 hover:bg-stone-700 border border-stone-500/40 text-amber-200 transition disabled:opacity-40" disabled>
+                ↩️ تراجع
+            </button>
+            <button id="btn-export-img" title="تصدير صورة عالية الدقة" class="px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-emerald-700/80 hover:bg-emerald-600 border border-emerald-400/40 text-white transition">
+                📸 تصدير لقطة
+            </button>
+        </div>
+    </div>
+
+    <!-- لوحة أدوات المهندس الجانبية (للتحكم في القطعة المحددة وقائمة الأثاث) -->
+    <div id="designer-sidebar" class="fixed bottom-4 right-4 sm:top-24 sm:bottom-auto w-72 sm:w-80 glass-panel rounded-2xl shadow-2xl text-amber-50 p-3.5 z-10 flex flex-col gap-3 max-h-[55vh] sm:max-h-[calc(100vh-7rem)]">
+        
+        <!-- قسم خصائص القطعة المحددة -->
+        <div id="selected-item-panel" class="border-b border-stone-700/80 pb-3">
+            <div class="flex justify-between items-center mb-2">
+                <span class="text-xs font-bold text-amber-300">🎯 القطعة المحددة:</span>
+                <button id="btn-deselect" class="hidden text-[11px] text-stone-400 hover:text-white">إلغاء التحديد ✕</button>
+            </div>
+            
+            <div id="no-selection-msg" class="text-xs text-stone-400 bg-stone-900/50 p-2.5 rounded-xl text-center border border-stone-800">
+                اضغط على أي قطعة أثاث في المنزل لتحريكها أو تغيير لونها أو إخفائها
+            </div>
+
+            <div id="active-selection-controls" class="hidden flex flex-col gap-2.5">
+                <div class="flex items-center justify-between bg-stone-900/70 px-3 py-1.5 rounded-xl border border-amber-500/30">
+                    <span id="selected-item-name" class="text-xs font-bold text-white truncate">كنبة المعيشة</span>
+                    <span id="selected-item-room" class="text-[10px] bg-stone-700 px-2 py-0.5 rounded-md text-stone-300">المعيشة</span>
+                </div>
+
+                <!-- وضع التحريك / التدوير -->
+                <div class="grid grid-cols-2 gap-1.5">
+                    <button id="mode-translate" class="py-1.5 px-2 rounded-xl text-xs font-semibold bg-amber-600 text-white flex items-center justify-center gap-1 transition">
+                        ✥ نقل المكان
+                    </button>
+                    <button id="mode-rotate" class="py-1.5 px-2 rounded-xl text-xs font-semibold bg-stone-700/80 hover:bg-stone-600 text-stone-200 flex items-center justify-center gap-1 transition">
+                        ↻ تدوير 360°
+                    </button>
+                </div>
+
+                <!-- تدوير سريع 45 درجة + إخفاء + نسخ -->
+                <div class="grid grid-cols-3 gap-1.5">
+                    <button id="btn-rotate-45" class="py-1.5 px-2 rounded-xl text-[11px] font-semibold bg-stone-800 hover:bg-stone-700 border border-stone-600/50 text-amber-100 transition">
+                        🔄 تدوير 45°
+                    </button>
+                    <button id="btn-duplicate-item" class="py-1.5 px-2 rounded-xl text-[11px] font-semibold bg-stone-800 hover:bg-stone-700 border border-stone-600/50 text-sky-200 transition">
+                        📑 نسخ
+                    </button>
+                    <button id="btn-hide-selected" class="py-1.5 px-2 rounded-xl text-[11px] font-semibold bg-rose-900/70 hover:bg-rose-800 border border-rose-500/40 text-rose-100 transition">
+                        🙈 إخفاء
+                    </button>
+                </div>
+
+                <!-- تغيير لون وخامة القطعة -->
+                <div>
+                    <span class="text-[11px] text-stone-300 block mb-1.5">🎨 تغيير اللون / الخامة:</span>
+                    <div class="flex items-center gap-1.5 flex-wrap">
+                        <button class="color-swatch w-6 h-6 rounded-full border-2 border-white/40 hover:scale-110 transition" style="background-color: #f4efe8;" data-color="0xf4efe8" title="كريمي فاتح"></button>
+                        <button class="color-swatch w-6 h-6 rounded-full border-2 border-white/40 hover:scale-110 transition" style="background-color: #4b3629;" data-color="0x4b3629" title="خشب جوزي"></button>
+                        <button class="color-swatch w-6 h-6 rounded-full border-2 border-white/40 hover:scale-110 transition" style="background-color: #364966;" data-color="0x364966" title="أزرق كحلي"></button>
+                        <button class="color-swatch w-6 h-6 rounded-full border-2 border-white/40 hover:scale-110 transition" style="background-color: #566343;" data-color="0x566343" title="أخضر زيتوني"></button>
+                        <button class="color-swatch w-6 h-6 rounded-full border-2 border-white/40 hover:scale-110 transition" style="background-color: #b59272;" data-color="0xb59272" title="جملي دافئ"></button>
+                        <button class="color-swatch w-6 h-6 rounded-full border-2 border-white/40 hover:scale-110 transition" style="background-color: #2a2624;" data-color="0x2a2624" title="أسود فحمي"></button>
+                        <input type="color" id="custom-color-picker" class="w-6 h-6 rounded-full bg-transparent border-0 cursor-pointer" title="لون مخصص">
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- قائمة إدارة جميع قطع الأثاث (لإظهار المخفي أو تحديد أي قطعة بسهولة) -->
+        <div class="flex flex-col flex-1 min-h-0">
+            <div class="flex justify-between items-center mb-1.5">
+                <span class="text-xs font-bold text-amber-200">📋 مدير عناصر المنزل</span>
+                <button id="btn-show-all" class="text-[11px] text-amber-400 hover:text-amber-300 underline">إظهار الكل</button>
+            </div>
+            <div id="furniture-list" class="overflow-y-auto flex flex-col gap-1 pr-1 max-h-40 sm:max-h-56">
+                <!-- يتم تعبئتها تلقائياً بواسطة JavaScript -->
+            </div>
+        </div>
+    </div>
+
+    <!-- رسالة إشعار عائمة (بديل احترافي لـ alert) -->
+    <div id="toast-msg" class="fixed bottom-4 left-4 glass-panel text-amber-100 px-4 py-2 rounded-xl text-xs font-semibold shadow-lg opacity-0 pointer-events-none transition-opacity duration-300 z-20">
+    </div>
+
+    <script>
+        // المتغيرات الأساسية للمشهد
+        let scene, camera, renderer, controls, transformControls;
+        let warmStripLights = [];
+        let warmStripMeshes = [];
+        let blueStripLight, blueStripMesh;
+        let pendantLight;
+        let roofGroup;
+        let lightsOn = true;
+        let roofVisible = true;
+
+        // متغيرات نظام المهندس (التحديد، التحريك، التراجع، الإخفاء)
+        let interactiveItems = []; // قائمة بكل قطع الأثاث القابلة للتحكم
+        let selectedItem = null;
+        let selectionBox = null;
+        let undoStack = [];
+        let isDraggingGizmo = false;
+        let dragStartTransform = null;
+        const raycaster = new THREE.Raycaster();
+        const pointer = new THREE.Vector2();
+        let pointerDownPos = { x: 0, y: 0 };
+
+        // دالة عرض إشعار للمهندس
+        function showToast(text) {
+            const toast = document.getElementById('toast-msg');
+            toast.textContent = text;
+            toast.classList.remove('opacity-0');
+            clearTimeout(toast._timer);
+            toast._timer = setTimeout(() => {
+                toast.classList.add('opacity-0');
+            }, 2400);
+        }
+
+        // دالة تسجيل أي قطعة أثاث في نظام المهندس لتكون قابلة للنقل والإخفاء والتلوين
+        function registerFurniture(object3D, name, roomName) {
+            object3D.userData.isFurnitureRoot = true;
+            object3D.userData.furnitureName = name;
+            object3D.userData.roomName = roomName;
+            object3D.userData.id = 'item_' + (interactiveItems.length + 1) + '_' + Math.floor(Math.random() * 1000);
+
+            // استنساخ الخامات لكل قطعة بحيث تغيير لون قطعة لا يغير باقي القطع المشتركة معها
+            object3D.traverse((child) => {
+                if (child.isMesh && child.material) {
+                    if (Array.isArray(child.material)) {
+                        child.material = child.material.map(m => m.clone());
+                    } else {
+                        child.material = child.material.clone();
+                    }
+                }
+            });
+
+            interactiveItems.push(object3D);
+            return object3D;
+        }
+
+        // دالة لإنشاء خامات مخصصة (Procedural Textures) للوحة، السجادة، الخشب، القماش، والرخام
+        function createProceduralTextures() {
+            // 1. خامة اللوحة الجدارية التجريدية البارزة (Textured Abstract Art)
+            const artCanvas = document.createElement('canvas');
+            artCanvas.width = 512;
+            artCanvas.height = 640;
+            const ctx = artCanvas.getContext('2d');
+
+            ctx.fillStyle = '#e5dacb';
+            ctx.fillRect(0, 0, 512, 640);
+
+            // طبقات تضاريس لونية (بيج، رملي، أزرق رمادي)
+            const drawLayer = (color, points, blur = 12) => {
+                ctx.save();
+                ctx.fillStyle = color;
+                ctx.shadowColor = 'rgba(40, 30, 20, 0.35)';
+                ctx.shadowBlur = blur;
+                ctx.shadowOffsetX = 6;
+                ctx.shadowOffsetY = 8;
+                ctx.beginPath();
+                ctx.moveTo(points[0][0], points[0][1]);
+                for (let i = 1; i < points.length; i++) {
+                    ctx.lineTo(points[i][0], points[i][1]);
+                }
+                ctx.closePath();
+                ctx.fill();
+                ctx.restore();
+            };
+
+            drawLayer('#cbb79e', [[40, 60], [220, 80], [260, 260], [190, 480], [60, 560], [20, 300]]);
+            drawLayer('#b6cad4', [[210, 120], [360, 100], [420, 280], [310, 440], [230, 320]]);
+            drawLayer('#d6c3ac', [[300, 240], [480, 220], [490, 580], [260, 600], [240, 420]]);
+            drawLayer('#bfa68a', [[120, 320], [260, 340], [290, 590], [90, 580]]);
+
+            // إضافة لمسة نسيج رملي
+            for (let i = 0; i < 8000; i++) {
+                ctx.fillStyle = Math.random() > 0.5 ? 'rgba(255,255,255,0.12)' : 'rgba(60,40,20,0.12)';
+                ctx.fillRect(Math.random() * 512, Math.random() * 640, 2, 2);
+            }
+            const artTexture = new THREE.CanvasTexture(artCanvas);
+
+            // 2. خامة السجادة الكثيفة (Bouclé / Shag Rug)
+            const rugCanvas = document.createElement('canvas');
+            rugCanvas.width = 512;
+            rugCanvas.height = 512;
+            const rCtx = rugCanvas.getContext('2d');
+            rCtx.fillStyle = '#cfc3b4';
+            rCtx.fillRect(0, 0, 512, 512);
+            for (let y = 0; y < 512; y += 4) {
+                for (let x = 0; x < 512; x += 4) {
+                    const shade = 185 + Math.floor(Math.random() * 45);
+                    rCtx.fillStyle = `rgb(${shade}, ${shade - 12}, ${shade - 26})`;
+                    rCtx.beginPath();
+                    rCtx.arc(x, y, 2.2, 0, Math.PI * 2);
+                    rCtx.fill();
+                }
+            }
+            const rugTexture = new THREE.CanvasTexture(rugCanvas);
+            rugTexture.wrapS = THREE.RepeatWrapping;
+            rugTexture.wrapT = THREE.RepeatWrapping;
+            rugTexture.repeat.set(6, 6);
+
+            // 3. خامة قماش الكنب (Bouclé الأبيض الكريمي)
+            const fabricCanvas = document.createElement('canvas');
+            fabricCanvas.width = 256;
+            fabricCanvas.height = 256;
+            const fCtx = fabricCanvas.getContext('2d');
+            fCtx.fillStyle = '#ece6dd';
+            fCtx.fillRect(0, 0, 256, 256);
+            for (let i = 0; i < 4000; i++) {
+                const v = 220 + Math.floor(Math.random() * 35);
+                fCtx.fillStyle = `rgb(${v}, ${v - 5}, ${v - 14})`;
+                fCtx.fillRect(Math.random() * 256, Math.random() * 256, 2, 2);
+            }
+            const fabricTexture = new THREE.CanvasTexture(fabricCanvas);
+            fabricTexture.wrapS = THREE.RepeatWrapping;
+            fabricTexture.wrapT = THREE.RepeatWrapping;
+            fabricTexture.repeat.set(4, 4);
+
+            // 4. خامة الخشب الداكن (Walnut Wood)
+            const woodCanvas = document.createElement('canvas');
+            woodCanvas.width = 256;
+            woodCanvas.height = 256;
+            const wCtx = woodCanvas.getContext('2d');
+            wCtx.fillStyle = '#433025';
+            wCtx.fillRect(0, 0, 256, 256);
+            for (let i = 0; i < 120; i++) {
+                wCtx.fillStyle = i % 2 === 0 ? 'rgba(30,20,15,0.25)' : 'rgba(95,68,52,0.18)';
+                wCtx.fillRect(0, Math.random() * 256, 256, 1 + Math.random() * 3);
+            }
+            const woodTexture = new THREE.CanvasTexture(woodCanvas);
+            woodTexture.wrapS = THREE.RepeatWrapping;
+            woodTexture.wrapT = THREE.RepeatWrapping;
+
+            // 5. خامة الرخام الفاخر (Marble Texture) للمطبخ والحمام
+            const marbleCanvas = document.createElement('canvas');
+            marbleCanvas.width = 512;
+            marbleCanvas.height = 512;
+            const mCtx = marbleCanvas.getContext('2d');
+            mCtx.fillStyle = '#f5f2ed';
+            mCtx.fillRect(0, 0, 512, 512);
+            mCtx.strokeStyle = 'rgba(140, 125, 110, 0.25)';
+            for (let i = 0; i < 25; i++) {
+                mCtx.lineWidth = 1 + Math.random() * 2.5;
+                mCtx.beginPath();
+                let mx = Math.random() * 512;
+                let my = 0;
+                mCtx.moveTo(mx, my);
+                while (my < 512) {
+                    my += 25;
+                    mx += (Math.random() - 0.5) * 45;
+                    mCtx.lineTo(mx, my);
+                }
+                mCtx.stroke();
+            }
+            const marbleTexture = new THREE.CanvasTexture(marbleCanvas);
+            marbleTexture.wrapS = THREE.RepeatWrapping;
+            marbleTexture.wrapT = THREE.RepeatWrapping;
+
+            return { artTexture, rugTexture, fabricTexture, woodTexture, marbleTexture };
+        }
+
+        // دالة مساعدة لإنشاء صندوق بحواف ناعمة (Rounded Box) للكنب والوسائد
+        function createRoundedBox(width, height, depth, radius, material) {
+            const shape = new THREE.Shape();
+            const eps = 0.00001;
+            const r = radius - eps;
+            shape.absarc(eps, eps, eps, -Math.PI / 2, -Math.PI, true);
+            shape.absarc(eps, height - r * 2, eps, Math.PI, Math.PI / 2, true);
+            shape.absarc(width - r * 2, height - r * 2, eps, Math.PI / 2, 0, true);
+            shape.absarc(width - r * 2, eps, eps, 0, -Math.PI / 2, true);
+
+            const geometry = new THREE.ExtrudeGeometry(shape, {
+                depth: depth - radius * 2,
+                bevelEnabled: true,
+                bevelSegments: 4,
+                steps: 1,
+                bevelSize: radius,
+                bevelThickness: radius
+            });
+            geometry.center();
+            const mesh = new THREE.Mesh(geometry, material);
+            mesh.castShadow = true;
+            mesh.receiveShadow = true;
+            return mesh;
+        }
+
+        // دالة إضافة شريط إضاءة مخفية (LED Strip)
+        function addLedStrip(x, y, z, w, h, d, colorHex, isWarm = true, parent = scene) {
+            const mat = new THREE.MeshBasicMaterial({ color: colorHex });
+            const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+            mesh.position.set(x, y, z);
+            parent.add(mesh);
+
+            if (isWarm) {
+                warmStripMeshes.push(mesh);
+            } else {
+                blueStripMesh = mesh;
+            }
+            return mesh;
+        }
+
+        function init() {
+            const container = document.getElementById('canvas-container');
+
+            // 1. تهيئة المشهد
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x181310);
+            scene.fog = new THREE.FogExp2(0x181310, 0.011);
+
+            // 2. تهيئة الكاميرا (تبدأ بمنظور عام يظهر المنزل بالكامل)
+            camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 150);
+            camera.position.set(11.5, 11.5, 14.5);
+
+            // 3. تهيئة الريندر والظلال (مع preserveDrawingBuffer لتصدير الصور)
+            renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance", preserveDrawingBuffer: true });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            renderer.shadowMap.enabled = true;
+            renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+            renderer.toneMapping = THREE.ACESFilmicToneMapping;
+            renderer.toneMappingExposure = 1.15;
+            container.appendChild(renderer.domElement);
+
+            // 4. أدوات التحكم بالماوس واللمس
+            controls = new THREE.OrbitControls(camera, renderer.domElement);
+            controls.target.set(-1.5, 1.2, 1.5);
+            controls.enableDamping = true;
+            controls.dampingFactor = 0.06;
+            controls.maxPolarAngle = Math.PI / 2 - 0.02;
+            controls.minDistance = 2;
+            controls.maxDistance = 32;
+
+            // 5. تهيئة أداة تحريك وتدوير الأثاث الاحترافية (TransformControls Gizmo)
+            transformControls = new THREE.TransformControls(camera, renderer.domElement);
+            transformControls.setSize(0.85);
+            transformControls.showY = false; // تثبيت الأثاث على مستوى الأرضية أفقياً (X و Z) لمنع طيرانه أو غوصه
+            transformControls.addEventListener('dragging-changed', function (event) {
+                isDraggingGizmo = event.value;
+                controls.enabled = !event.value; // إيقاف تدوير الكاميرا أثناء تحريك قطعة الأثاث
+
+                if (event.value && selectedItem) {
+                    // حفظ الموقع قبل السحب لإمكانية التراجع
+                    dragStartTransform = {
+                        position: selectedItem.position.clone(),
+                        rotation: selectedItem.rotation.clone()
+                    };
+                } else if (!event.value && selectedItem && dragStartTransform) {
+                    // تسجيل الحركة في سجل التراجع بعد الإفلات
+                    pushUndo({
+                        type: 'transform',
+                        item: selectedItem,
+                        oldPos: dragStartTransform.position,
+                        oldRot: dragStartTransform.rotation,
+                        newPos: selectedItem.position.clone(),
+                        newRot: selectedItem.rotation.clone()
+                    });
+                    dragStartTransform = null;
+                }
+            });
+            transformControls.addEventListener('change', function () {
+                if (selectionBox && selectedItem) {
+                    selectionBox.update();
+                }
+            });
+            scene.add(transformControls);
+
+            // إطار التحديد المضيء حول القطعة المختارة
+            selectionBox = new THREE.BoxHelper(new THREE.Object3D(), 0xffb74d);
+            selectionBox.visible = false;
+            scene.add(selectionBox);
+
+            const textures = createProceduralTextures();
+            roofGroup = new THREE.Group();
+            scene.add(roofGroup);
+
+            // الخامات الأساسية للمنزل
+            const darkWallMat = new THREE.MeshStandardMaterial({ color: 0x45352e, roughness: 0.75 });
+            const warmBeigeWallMat = new THREE.MeshStandardMaterial({ color: 0xd9cfc1, roughness: 0.8 });
+            const slatWoodMat = new THREE.MeshStandardMaterial({ map: textures.woodTexture, color: 0x523b2e, roughness: 0.65 });
+            const cabinetWoodMat = new THREE.MeshStandardMaterial({ map: textures.woodTexture, color: 0x4b3629, roughness: 0.45 });
+            const ceilingMat = new THREE.MeshStandardMaterial({ color: 0xf2ece4, roughness: 0.85 });
+            const floorMat = new THREE.MeshStandardMaterial({ map: textures.woodTexture, color: 0x7d6b5d, roughness: 0.6 });
+            const marbleMat = new THREE.MeshStandardMaterial({ map: textures.marbleTexture, roughness: 0.25, metalness: 0.05 });
+            const darkStoneMat = new THREE.MeshStandardMaterial({ color: 0x2a2624, roughness: 0.4 });
+            const sofaMat = new THREE.MeshStandardMaterial({ map: textures.fabricTexture, color: 0xf4efe8, roughness: 0.9 });
+
+            // ================= الهيكل المعماري العام للمنزل =================
+            // الأرضية الرئيسية للمنزل (15م × 15م)
+            const floor = new THREE.Mesh(new THREE.PlaneGeometry(15.5, 15.5), floorMat);
+            floor.position.set(-1.8, 0, 1.8);
+            floor.rotation.x = -Math.PI / 2;
+            floor.receiveShadow = true;
+            scene.add(floor);
+
+            // أرضية رخامية لمنطقة المطبخ والحمام
+            const kitchenFloor = new THREE.Mesh(new THREE.PlaneGeometry(6.8, 6.2), marbleMat);
+            kitchenFloor.position.set(-6.0, 0.005, -0.2);
+            kitchenFloor.rotation.x = -Math.PI / 2;
+            kitchenFloor.receiveShadow = true;
+            scene.add(kitchenFloor);
+
+            const bathFloor = new THREE.Mesh(new THREE.PlaneGeometry(4.8, 5.2), marbleMat);
+            bathFloor.position.set(-6.8, 0.005, 6.5);
+            bathFloor.rotation.x = -Math.PI / 2;
+            bathFloor.receiveShadow = true;
+            scene.add(bathFloor);
+
+            // الجدران الخارجية الرئيسية
+            const backWall = new THREE.Mesh(new THREE.BoxGeometry(15.5, 5.2, 0.3), darkWallMat);
+            backWall.position.set(-1.8, 2.6, -3.2);
+            backWall.receiveShadow = true;
+            scene.add(backWall);
+
+            const leftWall = new THREE.Mesh(new THREE.BoxGeometry(0.3, 5.2, 13.0), warmBeigeWallMat);
+            leftWall.position.set(-9.4, 2.6, 3.2);
+            leftWall.receiveShadow = true;
+            scene.add(leftWall);
+
+            // الجدار الفاصل بين المعيشة/المطبخ وجناح النوم الخاص
+            const dividerWall1 = new THREE.Mesh(new THREE.BoxGeometry(5.8, 5.2, 0.25), warmBeigeWallMat);
+            dividerWall1.position.set(-6.4, 2.6, 3.8);
+            dividerWall1.castShadow = true;
+            dividerWall1.receiveShadow = true;
+            scene.add(dividerWall1);
+
+            const dividerWall2 = new THREE.Mesh(new THREE.BoxGeometry(5.2, 5.2, 0.25), darkWallMat);
+            dividerWall2.position.set(1.2, 2.6, 3.8);
+            dividerWall2.castShadow = true;
+            dividerWall2.receiveShadow = true;
+            scene.add(dividerWall2);
+
+            // الجدار الفاصل بين غرفة النوم والحمام
+            const bathDividerWall = new THREE.Mesh(new THREE.BoxGeometry(0.25, 5.2, 5.5), warmBeigeWallMat);
+            bathDividerWall.position.set(-4.3, 2.6, 6.6);
+            bathDividerWall.castShadow = true;
+            bathDividerWall.receiveShadow = true;
+            scene.add(bathDividerWall);
+
+            // العمودان المعماريان البارزان في الجدار الخلفي (غرفة المعيشة)
+            const pillarGeo = new THREE.BoxGeometry(0.75, 5.2, 0.75);
+            const pillarLeft = new THREE.Mesh(pillarGeo, darkWallMat);
+            pillarLeft.position.set(-3.2, 2.6, -2.85);
+            pillarLeft.castShadow = true;
+            pillarLeft.receiveShadow = true;
+            scene.add(pillarLeft);
+
+            const pillarRight = new THREE.Mesh(pillarGeo, darkWallMat);
+            pillarRight.position.set(0.4, 2.6, -2.85);
+            pillarRight.castShadow = true;
+            pillarRight.receiveShadow = true;
+            scene.add(pillarRight);
+
+            // تجاليد الخشب المضلعة (Wood Slats) على جانبي الأعمدة
+            function createWoodSlats(startX, width, count) {
+                const group = new THREE.Group();
+                const slatW = (width / count) * 0.6;
+                const step = width / count;
+                for (let i = 0; i < count; i++) {
+                    const slat = new THREE.Mesh(new THREE.BoxGeometry(slatW, 4.9, 0.08), slatWoodMat);
+                    slat.position.set(startX + i * step, 2.45, -3.02);
+                    slat.castShadow = true;
+                    slat.receiveShadow = true;
+                    group.add(slat);
+                }
+                scene.add(group);
+            }
+            createWoodSlats(-5.2, 1.55, 16);
+            createWoodSlats(0.85, 1.45, 15);
+
+            // أشرطة الإضاءة المخفية العمودية والأفقية الدافئة خلف التجاليد
+            addLedStrip(-3.6, 2.5, -3.03, 0.04, 4.8, 0.04, 0xffaa44);
+            addLedStrip(0.8, 2.5, -3.03, 0.04, 4.8, 0.04, 0xffaa44);
+            addLedStrip(2.3, 2.5, -3.03, 0.04, 4.8, 0.04, 0xffaa44);
+            addLedStrip(-1.4, 4.65, -2.95, 2.8, 0.05, 0.08, 0x88ccff, false);
+
+            // ================= السقف الجبسي المعلق والثريا (داخل مجموعة قابلة للإخفاء) =================
+            const ceilingMain = new THREE.Mesh(new THREE.BoxGeometry(15.5, 0.3, 13.5), ceilingMat);
+            ceilingMain.position.set(-1.8, 5.25, 3.0);
+            roofGroup.add(ceilingMain);
+
+            const coveMat = new THREE.MeshStandardMaterial({ color: 0xf7f3ed, roughness: 0.8 });
+            const coveCenter = new THREE.Mesh(new THREE.BoxGeometry(6.5, 0.25, 6.5), coveMat);
+            coveCenter.position.set(0.5, 4.95, 0.5);
+            coveCenter.castShadow = true;
+            roofGroup.add(coveCenter);
+
+            // أشرطة إضاءة السقف الدافئة حول الإطار الجبسي
+            addLedStrip(0.5, 5.05, -2.72, 6.4, 0.04, 0.05, 0xffaa44, true, roofGroup);
+            addLedStrip(0.5, 5.05, 3.72, 6.4, 0.04, 0.05, 0xffaa44, true, roofGroup);
+            addLedStrip(-2.72, 5.05, 0.5, 0.05, 0.04, 6.4, 0xffaa44, true, roofGroup);
+            addLedStrip(3.72, 5.05, 0.5, 0.05, 0.04, 6.4, 0xffaa44, true, roofGroup);
+
+            // الثريا المعلقة العضوية (Organic Petal Pendant Lamp)
+            const pendantGroup = new THREE.Group();
+            pendantGroup.position.set(1.8, 3.65, -0.3);
+
+            const cord = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.012, 0.012, 1.35, 8),
+                new THREE.MeshBasicMaterial({ color: 0x1a1a1a })
+            );
+            cord.position.y = 0.68;
+            pendantGroup.add(cord);
+
+            const shadeGeo = new THREE.CylinderGeometry(0.15, 0.95, 0.22, 48, 4, true);
+            const posAttr = shadeGeo.attributes.position;
+            for (let i = 0; i < posAttr.count; i++) {
+                const vx = posAttr.getX(i);
+                const vz = posAttr.getZ(i);
+                const angle = Math.atan2(vz, vx);
+                const radius = Math.sqrt(vx * vx + vz * vz);
+                const wave = Math.sin(angle * 7) * 0.045 * radius;
+                posAttr.setY(i, posAttr.getY(i) + wave);
+            }
+            shadeGeo.computeVertexNormals();
+            const shadeMat = new THREE.MeshStandardMaterial({
+                color: 0xfbf8f3,
+                roughness: 0.6,
+                side: THREE.DoubleSide
+            });
+            const shadeMesh = new THREE.Mesh(shadeGeo, shadeMat);
+            shadeMesh.castShadow = true;
+            pendantGroup.add(shadeMesh);
+
+            const bulb = new THREE.Mesh(
+                new THREE.SphereGeometry(0.11, 24, 24),
+                new THREE.MeshBasicMaterial({ color: 0xfff3d6 })
+            );
+            bulb.position.y = -0.08;
+            pendantGroup.add(bulb);
+            roofGroup.add(pendantGroup);
+
+            // اللوحة الجدارية المضاءة من الخلف والخزانة العائمة بين العمودين
+            const artBacking = new THREE.Mesh(
+                new THREE.BoxGeometry(1.74, 2.14, 0.04),
+                new THREE.MeshBasicMaterial({ color: 0xffb35c })
+            );
+            artBacking.position.set(-1.4, 2.55, -3.02);
+            scene.add(artBacking);
+            warmStripMeshes.push(artBacking);
+
+            const artCanvasMesh = new THREE.Mesh(
+                new THREE.BoxGeometry(1.66, 2.06, 0.06),
+                new THREE.MeshStandardMaterial({ map: textures.artTexture, roughness: 0.85 })
+            );
+            artCanvasMesh.position.set(-1.4, 2.55, -2.98);
+            artCanvasMesh.castShadow = true;
+            scene.add(artCanvasMesh);
+            registerFurniture(artCanvasMesh, 'اللوحة الجدارية الفنية', 'المعيشة');
+
+            const floatingConsole = new THREE.Mesh(
+                new THREE.BoxGeometry(2.6, 0.34, 0.42),
+                cabinetWoodMat
+            );
+            floatingConsole.position.set(-1.4, 1.15, -2.84);
+            floatingConsole.castShadow = true;
+            scene.add(floatingConsole);
+            registerFurniture(floatingConsole, 'وحدة التلفاز العائمة', 'المعيشة');
+            addLedStrip(-1.4, 0.96, -2.85, 2.5, 0.03, 0.04, 0xffaa44);
+
+            // الأرفف الديكورية على يمين العمود الأيمن
+            for (let s = 0; s < 3; s++) {
+                const shelfY = 1.65 + s * 0.65;
+                const shelf = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.05, 0.35), cabinetWoodMat);
+                shelf.position.set(1.55, shelfY, -2.86);
+                shelf.castShadow = true;
+                scene.add(shelf);
+
+                // كتب وتحف ديكورية على الأرفف
+                const vase = new THREE.Mesh(
+                    new THREE.CylinderGeometry(0.06, 0.08, 0.18, 16),
+                    new THREE.MeshStandardMaterial({ color: s % 2 === 0 ? 0xd9cfc1 : 0x5c4d42, roughness: 0.4 })
+                );
+                vase.position.set(1.25 + s * 0.25, shelfY + 0.11, -2.85);
+                scene.add(vase);
+
+                const bookStack = new THREE.Mesh(
+                    new THREE.BoxGeometry(0.18, 0.16, 0.22),
+                    new THREE.MeshStandardMaterial({ color: 0xe6dfd3, roughness: 0.7 })
+                );
+                bookStack.position.set(1.85 - s * 0.15, shelfY + 0.1, -2.85);
+                scene.add(bookStack);
+            }
+
+            // ================= النافذة الكبيرة والستائر الشفافة (يمين غرفة المعيشة) =================
+            const windowGroup = new THREE.Group();
+            windowGroup.position.set(5.8, 2.5, -0.5);
+            windowGroup.rotation.y = -Math.PI / 2;
+
+            const windowGlow = new THREE.Mesh(
+                new THREE.PlaneGeometry(5.0, 4.9),
+                new THREE.MeshBasicMaterial({ color: 0xfffaf0 })
+            );
+            windowGroup.add(windowGlow);
+
+            const frameMat = new THREE.MeshStandardMaterial({ color: 0x262220, roughness: 0.4 });
+            const vBar = new THREE.Mesh(new THREE.BoxGeometry(0.08, 4.9, 0.1), frameMat);
+            vBar.position.z = 0.05;
+            windowGroup.add(vBar);
+
+            const hBar = new THREE.Mesh(new THREE.BoxGeometry(5.0, 0.08, 0.1), frameMat);
+            hBar.position.set(0, -0.5, 0.05);
+            windowGroup.add(hBar);
+
+            const curtainMat = new THREE.MeshStandardMaterial({
+                color: 0xf2ebe1,
+                roughness: 0.9,
+                transparent: true,
+                opacity: 0.85,
+                side: THREE.DoubleSide
+            });
+
+            function createCurtain(offsetX, width) {
+                const cGeo = new THREE.PlaneGeometry(width, 4.85, 24, 1);
+                const pos = cGeo.attributes.position;
+                for (let i = 0; i < pos.count; i++) {
+                    const x = pos.getX(i);
+                    pos.setZ(i, Math.sin(x * 18) * 0.06);
+                }
+                cGeo.computeVertexNormals();
+                const curtain = new THREE.Mesh(cGeo, curtainMat);
+                curtain.position.set(offsetX, 0, 0.18);
+                windowGroup.add(curtain);
+            }
+            createCurtain(-1.8, 1.4);
+            createCurtain(1.8, 1.4);
+            scene.add(windowGroup);
+
+            // ================= 1. غرفة المعيشة (الكنب، الطاولة، الكرسي) =================
+            const rug = new THREE.Mesh(
+                new THREE.BoxGeometry(5.6, 0.03, 4.4),
+                new THREE.MeshStandardMaterial({ map: textures.rugTexture, roughness: 0.95 })
+            );
+            rug.position.set(-0.4, 0.015, 0.2);
+            rug.receiveShadow = true;
+            scene.add(rug);
+            registerFurniture(rug, 'سجادة غرفة المعيشة', 'المعيشة');
+
+            // الكنبة المودرن ثلاثية المقاعد (Modular Bouclé Sofa)
+            const sofaGroup = new THREE.Group();
+            sofaGroup.position.set(-1.1, 0, -1.55);
+
+            // قاعدة الكنبة
+            const sofaBase = createRoundedBox(3.7, 0.24, 1.05, 0.05, sofaMat);
+            sofaBase.position.set(0, 0.14, 0);
+            sofaGroup.add(sofaBase);
+
+            // 3 وسائد جلوس منفصلة
+            for (let i = 0; i < 3; i++) {
+                const seat = createRoundedBox(1.12, 0.26, 0.98, 0.07, sofaMat);
+                seat.position.set(-1.14 + i * 1.14, 0.37, 0.03);
+                sofaGroup.add(seat);
+            }
+
+            // مسند الظهر
+            const backrest = createRoundedBox(3.7, 0.55, 0.28, 0.08, sofaMat);
+            backrest.position.set(0, 0.62, -0.38);
+            sofaGroup.add(backrest);
+
+            // مسندا اليد الجانبيان العريضان
+            const armLeft = createRoundedBox(0.32, 0.52, 1.05, 0.08, sofaMat);
+            armLeft.position.set(-1.72, 0.46, 0);
+            sofaGroup.add(armLeft);
+
+            const armRight = createRoundedBox(0.32, 0.52, 1.05, 0.08, sofaMat);
+            armRight.position.set(1.72, 0.46, 0);
+            sofaGroup.add(armRight);
+
+            // الوسائد الملونة على الكنبة (أزرق كحلي، أخضر زيتوني، بيج جملي)
+            function addPillow(x, y, z, rotY, rotZ, colorHex) {
+                const pMat = new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.85 });
+                const pillow = createRoundedBox(0.44, 0.42, 0.14, 0.06, pMat);
+                pillow.position.set(x, y, z);
+                pillow.rotation.set(-0.22, rotY, rotZ);
+                sofaGroup.add(pillow);
+            }
+            addPillow(-1.32, 0.66, -0.15, 0.25, 0.08, 0x364966); // أزرق يسار
+            addPillow(-0.92, 0.64, -0.12, 0.15, -0.05, 0x566343); // أخضر زيتوني يسار
+            addPillow(0.38, 0.64, -0.12, -0.1, 0.04, 0x566343);  // أخضر زيتوني يمين
+            addPillow(0.82, 0.66, -0.15, -0.18, -0.06, 0xb59272); // جملي دافئ
+            addPillow(1.25, 0.66, -0.14, -0.28, 0.07, 0x364966);  // أزرق يمين
+
+            scene.add(sofaGroup);
+            registerFurniture(sofaGroup, 'الكنبة الرئيسية (3 مقاعد)', 'المعيشة');
+
+            // طاولة القهوة الخشبية المنخفضة (Low Walnut Coffee Table)
+            const tableGroup = new THREE.Group();
+            tableGroup.position.set(-0.35, 0, 0.25);
+            tableGroup.rotation.y = -0.12;
+
+            const tableTop = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.07, 1.05), cabinetWoodMat);
+            tableTop.position.y = 0.34;
+            tableTop.castShadow = true;
+            tableTop.receiveShadow = true;
+            tableGroup.add(tableTop);
+
+            const legGeo = new THREE.BoxGeometry(0.14, 0.31, 0.75);
+            const leg1 = new THREE.Mesh(legGeo, cabinetWoodMat);
+            leg1.position.set(-0.48, 0.155, 0);
+            leg1.castShadow = true;
+            tableGroup.add(leg1);
+
+            const leg2 = new THREE.Mesh(legGeo, cabinetWoodMat);
+            leg2.position.set(0.48, 0.155, 0);
+            leg2.castShadow = true;
+            tableGroup.add(leg2);
+
+            // الإكسسوارات فوق الطاولة (فازة، أغصان، كتب، صواني وأكواب)
+            // الفازة الخضراء الداكنة
+            const tableVase = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.08, 0.13, 0.32, 20),
+                new THREE.MeshStandardMaterial({ color: 0x353b2c, roughness: 0.35 })
+            );
+            tableVase.position.set(0.45, 0.53, -0.2);
+            tableVase.castShadow = true;
+            tableGroup.add(tableVase);
+
+            // أغصان وأوراق داخل الفازة
+            const branchMat = new THREE.MeshStandardMaterial({ color: 0x3d2e22, roughness: 0.8 });
+            const leafMat = new THREE.MeshStandardMaterial({ color: 0x5c6e46, roughness: 0.7 });
+            for (let b = 0; b < 7; b++) {
+                const branch = new THREE.Mesh(new THREE.CylinderGeometry(0.005, 0.012, 0.65, 6), branchMat);
+                branch.position.set(0.45 + Math.sin(b) * 0.08, 0.85, -0.2 + Math.cos(b) * 0.08);
+                branch.rotation.set((b - 3) * 0.15, b, (b - 3) * 0.12);
+                tableGroup.add(branch);
+
+                for (let l = 0; l < 4; l++) {
+                    const leaf = new THREE.Mesh(new THREE.SphereGeometry(0.025, 8, 8), leafMat);
+                    leaf.scale.set(1.5, 0.4, 0.8);
+                    leaf.position.set(
+                        branch.position.x + Math.sin(l + b) * 0.12,
+                        0.75 + l * 0.1,
+                        branch.position.z + Math.cos(l) * 0.12
+                    );
+                    tableGroup.add(leaf);
+                }
+            }
+
+            // صينية دائرية وكوب قهوة
+            const tray = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.18, 0.17, 0.025, 24),
+                new THREE.MeshStandardMaterial({ color: 0xd8cfc2, roughness: 0.5 })
+            );
+            tray.position.set(0.05, 0.39, 0.05);
+            tableGroup.add(tray);
+
+            const cup = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.045, 0.04, 0.06, 16),
+                new THREE.MeshStandardMaterial({ color: 0xb8aa96, roughness: 0.4 })
+            );
+            cup.position.set(0.05, 0.43, 0.05);
+            tableGroup.add(cup);
+
+            // كتاب طاولة قهوة
+            const coffeeBook = new THREE.Mesh(
+                new THREE.BoxGeometry(0.36, 0.045, 0.28),
+                new THREE.MeshStandardMaterial({ color: 0xe8e2d8, roughness: 0.6 })
+            );
+            coffeeBook.position.set(-0.42, 0.395, 0.12);
+            tableGroup.add(coffeeBook);
+
+            scene.add(tableGroup);
+            registerFurniture(tableGroup, 'طاولة القهوة الخشبية', 'المعيشة');
+
+            // الكرسي المفرد في المقدمة يميناً (Accent Armchair)
+            const chairGroup = new THREE.Group();
+            chairGroup.position.set(1.6, 0, 1.85);
+            chairGroup.rotation.y = -0.65;
+
+            const chairSeat = createRoundedBox(0.88, 0.28, 0.88, 0.07, sofaMat);
+            chairSeat.position.set(0, 0.34, 0);
+            chairGroup.add(chairSeat);
+
+            const chairBack = createRoundedBox(0.88, 0.48, 0.24, 0.07, sofaMat);
+            chairBack.position.set(0, 0.58, -0.32);
+            chairGroup.add(chairBack);
+
+            const chairArmL = createRoundedBox(0.22, 0.44, 0.85, 0.06, sofaMat);
+            chairArmL.position.set(-0.36, 0.44, 0);
+            chairGroup.add(chairArmL);
+
+            const chairArmR = createRoundedBox(0.22, 0.44, 0.85, 0.06, sofaMat);
+            chairArmR.position.set(0.36, 0.44, 0);
+            chairGroup.add(chairArmR);
+
+            scene.add(chairGroup);
+            registerFurniture(chairGroup, 'كرسي الاسترخاء المفرد', 'المعيشة');
+
+            // شجرة الزيتون في الأصيص على اليسار (Olive Tree Plant)
+            const plantGroup = new THREE.Group();
+            plantGroup.position.set(-3.7, 0, -0.9);
+
+            const pot = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.26, 0.2, 0.42, 24),
+                new THREE.MeshStandardMaterial({ color: 0x8f7a68, roughness: 0.75 })
+            );
+            pot.position.y = 0.21;
+            pot.castShadow = true;
+            plantGroup.add(pot);
+
+            const trunk = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.025, 0.045, 1.6, 10),
+                branchMat
+            );
+            trunk.position.y = 1.1;
+            trunk.castShadow = true;
+            plantGroup.add(trunk);
+
+            const oliveLeafMat = new THREE.MeshStandardMaterial({ color: 0x566644, roughness: 0.65 });
+            for (let i = 0; i < 95; i++) {
+                const leaf = new THREE.Mesh(new THREE.SphereGeometry(0.045, 6, 6), oliveLeafMat);
+                leaf.scale.set(1.8, 0.35, 0.7);
+                const radius = 0.15 + Math.random() * 0.55;
+                const theta = Math.random() * Math.PI * 2;
+                const height = 1.25 + Math.random() * 1.15;
+                leaf.position.set(Math.cos(theta) * radius, height, Math.sin(theta) * radius);
+                leaf.rotation.set(Math.random(), Math.random() * 3, Math.random());
+                leaf.castShadow = true;
+                plantGroup.add(leaf);
+            }
+            scene.add(plantGroup);
+            registerFurniture(plantGroup, 'شجرة الزيتون الديكورية', 'المعيشة');
+
+            // ================= 2. منطقة الطعام والمطبخ المفتوح (يسار المنزل) =================
+            const kitchenGroup = new THREE.Group();
+
+            // خزائن المطبخ الخلفية العالية
+            const tallCabinets = new THREE.Mesh(new THREE.BoxGeometry(3.6, 2.8, 0.65), cabinetWoodMat);
+            tallCabinets.position.set(-7.3, 1.4, -2.7);
+            tallCabinets.castShadow = true;
+            tallCabinets.receiveShadow = true;
+            kitchenGroup.add(tallCabinets);
+
+            // رخامة المطبخ الخلفية والحوض
+            const backCounter = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.9, 3.8), cabinetWoodMat);
+            backCounter.position.set(-8.85, 0.45, -0.5);
+            backCounter.castShadow = true;
+            kitchenGroup.add(backCounter);
+
+            const backCounterTop = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.06, 3.85), marbleMat);
+            backCounterTop.position.set(-8.85, 0.93, -0.5);
+            kitchenGroup.add(backCounterTop);
+
+            // خزائن علوية فوق رخامة المطبخ مع إضاءة مخفية
+            const upperCabinets = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.85, 3.6), darkWallMat);
+            upperCabinets.position.set(-9.0, 2.25, -0.5);
+            kitchenGroup.add(upperCabinets);
+            addLedStrip(-8.78, 1.81, -0.5, 0.04, 0.02, 3.5, 0xffaa44);
+
+            // جزيرة المطبخ الرخامية (Kitchen Island) كقطعة مستقلة قابلة للنقل
+            const islandGroup = new THREE.Group();
+            islandGroup.position.set(-7.1, 0, -0.3);
+
+            const islandBase = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.88, 2.6), darkStoneMat);
+            islandBase.position.set(0, 0.44, 0);
+            islandBase.castShadow = true;
+            islandBase.receiveShadow = true;
+            islandGroup.add(islandBase);
+
+            const islandTop = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.07, 2.8), marbleMat);
+            islandTop.position.set(0.05, 0.91, 0);
+            islandTop.castShadow = true;
+            islandGroup.add(islandTop);
+            scene.add(islandGroup);
+            registerFurniture(islandGroup, 'جزيرة المطبخ الرخامية', 'المطبخ');
+
+            // كراسي بار مودرن حول الجزيرة (3 كراسي مستقلة)
+            for (let b = 0; b < 3; b++) {
+                const stoolGroup = new THREE.Group();
+                stoolGroup.position.set(-6.2, 0, -1.15 + b * 0.85);
+
+                const stoolLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.16, 0.62, 16), darkStoneMat);
+                stoolLeg.position.set(0, 0.31, 0);
+                stoolGroup.add(stoolLeg);
+
+                const stoolSeat = createRoundedBox(0.38, 0.1, 0.38, 0.04, sofaMat);
+                stoolSeat.position.set(0, 0.65, 0);
+                stoolGroup.add(stoolSeat);
+
+                scene.add(stoolGroup);
+                registerFurniture(stoolGroup, `كرسي بار (${b + 1})`, 'المطبخ');
+            }
+
+            // طاولة الطعام العائلية مع 6 كراسي كوحدة قابلة للنقل والتدوير
+            const diningSetGroup = new THREE.Group();
+            diningSetGroup.position.set(-5.0, 0, 1.8);
+
+            const diningTableTop = new THREE.Mesh(new THREE.BoxGeometry(1.25, 0.07, 2.4), cabinetWoodMat);
+            diningTableTop.position.set(0, 0.76, 0);
+            diningTableTop.castShadow = true;
+            diningTableTop.receiveShadow = true;
+            diningSetGroup.add(diningTableTop);
+
+            const diningPedestal1 = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.73, 0.16), darkStoneMat);
+            diningPedestal1.position.set(0, 0.365, -0.65);
+            diningSetGroup.add(diningPedestal1);
+
+            const diningPedestal2 = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.73, 0.16), darkStoneMat);
+            diningPedestal2.position.set(0, 0.365, 0.65);
+            diningSetGroup.add(diningPedestal2);
+
+            // 6 كراسي طعام حول الطاولة
+            for (let side = -1; side <= 1; side += 2) {
+                for (let c = 0; c < 3; c++) {
+                    const cz = -0.75 + c * 0.75;
+                    const cx = side * 0.75;
+                    const dChairSeat = createRoundedBox(0.45, 0.08, 0.45, 0.03, sofaMat);
+                    dChairSeat.position.set(cx, 0.46, cz);
+                    diningSetGroup.add(dChairSeat);
+
+                    const dChairBack = createRoundedBox(0.08, 0.42, 0.44, 0.03, sofaMat);
+                    dChairBack.position.set(cx + side * 0.2, 0.68, cz);
+                    diningSetGroup.add(dChairBack);
+
+                    const dChairLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.18, 0.43, 12), darkStoneMat);
+                    dChairLeg.position.set(cx, 0.215, cz);
+                    diningSetGroup.add(dChairLeg);
+                }
+            }
+            scene.add(diningSetGroup);
+            registerFurniture(diningSetGroup, 'طاولة الطعام والكراسي', 'المطبخ');
+
+            // وحدات إضاءة أسطوانية معلقة فوق طاولة الطعام
+            for (let p = 0; p < 3; p++) {
+                const tube = new THREE.Mesh(
+                    new THREE.CylinderGeometry(0.03, 0.03, 0.75, 16),
+                    new THREE.MeshStandardMaterial({ color: 0xc59b6d, metalness: 0.6, roughness: 0.3 })
+                );
+                tube.position.set(-5.0, 2.2, 1.1 + p * 0.7);
+                kitchenGroup.add(tube);
+            }
+            scene.add(kitchenGroup);
+
+            // ================= 3. غرفة النوم الرئيسية (Master Bedroom - يمين أمام) =================
+            const bedroomGroup = new THREE.Group();
+
+            // سجادة غرفة النوم
+            const bedRug = new THREE.Mesh(
+                new THREE.BoxGeometry(3.8, 0.03, 3.4),
+                new THREE.MeshStandardMaterial({ map: textures.rugTexture, color: 0xe5ddd2, roughness: 0.95 })
+            );
+            bedRug.position.set(0.5, 0.015, 6.5);
+            bedRug.receiveShadow = true;
+            bedroomGroup.add(bedRug);
+
+            // لوح رأس السرير الخشبي المضلع مع إضاءة خلفية
+            const headboardPanel = new THREE.Mesh(new THREE.BoxGeometry(3.4, 2.4, 0.14), slatWoodMat);
+            headboardPanel.position.set(0.5, 1.2, 4.02);
+            headboardPanel.castShadow = true;
+            bedroomGroup.add(headboardPanel);
+            addLedStrip(0.5, 2.42, 4.05, 3.45, 0.04, 0.04, 0xffaa44);
+
+            // السرير المزدوج كوحدة قابلة للنقل
+            const bedGroup = new THREE.Group();
+            bedGroup.position.set(0.5, 0, 5.25);
+
+            const bedFrame = createRoundedBox(2.1, 0.32, 2.35, 0.05, darkWallMat);
+            bedFrame.position.set(0, 0.18, 0);
+            bedGroup.add(bedFrame);
+
+            const mattress = createRoundedBox(1.96, 0.26, 2.2, 0.06, sofaMat);
+            mattress.position.set(0, 0.44, 0);
+            bedGroup.add(mattress);
+
+            // لحاف وبطانية على السرير
+            const duvetMat = new THREE.MeshStandardMaterial({ color: 0x8c7b6b, roughness: 0.85 });
+            const duvet = createRoundedBox(2.02, 0.28, 1.45, 0.07, duvetMat);
+            duvet.position.set(0, 0.46, 0.4);
+            bedGroup.add(duvet);
+
+            // وسائد السرير
+            for (let px of [-0.45, 0.45]) {
+                const bPillow = createRoundedBox(0.75, 0.18, 0.45, 0.06, sofaMat);
+                bPillow.position.set(px, 0.64, -0.83);
+                bPillow.rotation.x = 0.25;
+                bedGroup.add(bPillow);
+            }
+            scene.add(bedGroup);
+            registerFurniture(bedGroup, 'السرير الرئيسي المزدوج', 'النوم');
+
+            // كومودينو (طاولتان جانبيتان) مع أباجورات دافئة
+            [-0.95, 1.95].forEach((nx, idx) => {
+                const nsGroup = new THREE.Group();
+                nsGroup.position.set(nx, 0, 4.35);
+
+                const nightstand = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.42, 0.45), cabinetWoodMat);
+                nightstand.position.set(0, 0.21, 0);
+                nightstand.castShadow = true;
+                nsGroup.add(nightstand);
+
+                const lampBase = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 0.22, 16), darkStoneMat);
+                lampBase.position.set(0, 0.53, 0);
+                nsGroup.add(lampBase);
+
+                const lampShade = new THREE.Mesh(
+                    new THREE.CylinderGeometry(0.11, 0.16, 0.2, 20),
+                    new THREE.MeshStandardMaterial({ color: 0xfff0d4, emissive: 0xffaa44, emissiveIntensity: 0.4 })
+                );
+                lampShade.position.set(0, 0.72, 0);
+                nsGroup.add(lampShade);
+
+                scene.add(nsGroup);
+                registerFurniture(nsGroup, `كومودينو وأباجورة (${idx + 1})`, 'النوم');
+            });
+
+            // خزانة ملابس زجاجية فاخرة مضاءة من الداخل (Wardrobe)
+            const wardrobeGroup = new THREE.Group();
+            wardrobeGroup.position.set(-3.85, 0, 6.4);
+
+            const wardrobeFrame = new THREE.Mesh(new THREE.BoxGeometry(0.65, 2.7, 2.8), cabinetWoodMat);
+            wardrobeFrame.position.set(0, 1.35, 0);
+            wardrobeFrame.castShadow = true;
+            wardrobeGroup.add(wardrobeFrame);
+
+            const glassDoorMat = new THREE.MeshStandardMaterial({
+                color: 0x332b24,
+                transparent: true,
+                opacity: 0.45,
+                roughness: 0.15,
+                metalness: 0.3
+            });
+            const wardrobeGlass = new THREE.Mesh(new THREE.BoxGeometry(0.04, 2.55, 2.65), glassDoorMat);
+            wardrobeGlass.position.set(0.34, 1.35, 0);
+            wardrobeGroup.add(wardrobeGlass);
+            scene.add(wardrobeGroup);
+            registerFurniture(wardrobeGroup, 'خزانة الملابس الزجاجية', 'النوم');
+
+            scene.add(bedroomGroup);
+
+            // ================= 4. الحمام العصري الفاخر (يسار أمام) =================
+            const bathGroup = new THREE.Group();
+
+            // بانيو قائم بذاته (Freestanding Modern Bathtub)
+            const tubMat = new THREE.MeshStandardMaterial({ color: 0xfaf8f5, roughness: 0.2 });
+            const tubOuter = createRoundedBox(1.75, 0.58, 0.85, 0.22, tubMat);
+            tubOuter.position.set(-7.9, 0.29, 7.8);
+            scene.add(tubOuter);
+            registerFurniture(tubOuter, 'حوض الاستحمام (البانيو)', 'الحمام');
+
+            // كابينة دش زجاجية (Walk-in Shower)
+            const showerGlass = new THREE.Mesh(
+                new THREE.BoxGeometry(0.04, 2.3, 1.6),
+                new THREE.MeshStandardMaterial({ color: 0xdbe9f4, transparent: true, opacity: 0.35, roughness: 0.1 })
+            );
+            showerGlass.position.set(-7.5, 1.15, 5.0);
+            bathGroup.add(showerGlass);
+
+            // وحدة مغسلة رخامية عائمة ومرآة دائرية مضاءة
+            const vanityGroup = new THREE.Group();
+            vanityGroup.position.set(-4.75, 0, 6.2);
+
+            const vanityCabinet = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.45, 1.6), cabinetWoodMat);
+            vanityCabinet.position.set(0, 0.65, 0);
+            vanityCabinet.castShadow = true;
+            vanityGroup.add(vanityCabinet);
+
+            const vanityTop = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.06, 1.65), marbleMat);
+            vanityTop.position.set(0, 0.9, 0);
+            vanityGroup.add(vanityTop);
+
+            const sinkBasin = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.18, 0.14, 24), tubMat);
+            sinkBasin.position.set(0, 0.98, 0);
+            vanityGroup.add(sinkBasin);
+            scene.add(vanityGroup);
+            registerFurniture(vanityGroup, 'وحدة المغسلة الرخامية', 'الحمام');
+
+            // مرآة دائرية بإطار إضاءة LED
+            const mirrorGlow = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.52, 0.52, 0.03, 32),
+                new THREE.MeshBasicMaterial({ color: 0xffd28a })
+            );
+            mirrorGlow.rotation.z = Math.PI / 2;
+            mirrorGlow.position.set(-4.45, 1.75, 6.2);
+            bathGroup.add(mirrorGlow);
+
+            const mirrorGlass = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.48, 0.48, 0.04, 32),
+                new THREE.MeshStandardMaterial({ color: 0xe6eef5, metalness: 0.9, roughness: 0.05 })
+            );
+            mirrorGlass.rotation.z = Math.PI / 2;
+            mirrorGlass.position.set(-4.46, 1.75, 6.2);
+            bathGroup.add(mirrorGlass);
+
+            scene.add(bathGroup);
+
+            // ================= نظام الإضاءة الواقعي للمنزل =================
+            const ambientLight = new THREE.AmbientLight(0xfff4e6, 0.52);
+            scene.add(ambientLight);
+
+            // ضوء الشمس الطبيعي القادم من النوافذ
+            const windowSunLight = new THREE.DirectionalLight(0xfff6e5, 1.3);
+            windowSunLight.position.set(8.5, 6.5, 3.5);
+            windowSunLight.target.position.set(-2.5, 0.5, 1.5);
+            windowSunLight.castShadow = true;
+            windowSunLight.shadow.mapSize.width = 2048;
+            windowSunLight.shadow.mapSize.height = 2048;
+            windowSunLight.shadow.camera.near = 1;
+            windowSunLight.shadow.camera.far = 26;
+            windowSunLight.shadow.camera.left = -11;
+            windowSunLight.shadow.camera.right = 11;
+            windowSunLight.shadow.camera.top = 11;
+            windowSunLight.shadow.camera.bottom = -11;
+            windowSunLight.shadow.bias = -0.0005;
+            scene.add(windowSunLight);
+            scene.add(windowSunLight.target);
+
+            // إضاءة الثريا المعلقة الدافئة
+            pendantLight = new THREE.PointLight(0xffb86c, 1.1, 9);
+            pendantLight.position.set(1.8, 3.4, -0.3);
+            scene.add(pendantLight);
+
+            // إضاءات دافئة لمحاكاة توهج أشرطة الـ LED في كل الغرف
+            const glowPositions = [
+                [-3.6, 2.5, -2.3, 0.85],
+                [-1.4, 2.7, -2.3, 0.8],
+                [1.5, 2.5, -2.3, 0.85],
+                [0.2, 4.4, 0.2, 0.7],
+                [-6.8, 2.6, 0.5, 0.9],  // المطبخ والطعام
+                [0.5, 2.4, 5.5, 0.85],  // غرفة النوم
+                [-6.5, 2.4, 6.5, 0.8]   // الحمام
+            ];
+
+            glowPositions.forEach(([gx, gy, gz, intensity]) => {
+                const pl = new THREE.PointLight(0xffa64d, intensity, 7.5);
+                pl.position.set(gx, gy, gz);
+                scene.add(pl);
+                warmStripLights.push(pl);
+            });
+
+            // إضاءة زرقاء خفيفة في التجويف العلوي
+            blueStripLight = new THREE.PointLight(0x66b3ff, 0.45, 4.5);
+            blueStripLight.position.set(-1.4, 4.4, -2.4);
+            scene.add(blueStripLight);
+
+            // إعداد أزرار التحكم بالواجهة ونظام المهندس
+            setupUIControls();
+            setupDesignerStudio();
+            renderFurnitureList();
+
+            window.addEventListener('resize', onWindowResize);
+        }
+
+        // ================= دوال استوديو المهندس (التحديد، التحريك، الإخفاء، التلوين، التراجع) =================
+        function selectFurniture(item) {
+            selectedItem = item;
+            const noSelMsg = document.getElementById('no-selection-msg');
+            const activeControls = document.getElementById('active-selection-controls');
+            const deselectBtn = document.getElementById('btn-deselect');
+
+            if (!item) {
+                transformControls.detach();
+                selectionBox.visible = false;
+                noSelMsg.classList.remove('hidden');
+                activeControls.classList.add('hidden');
+                deselectBtn.classList.add('hidden');
+                renderFurnitureList();
+                return;
+            }
+
+            // التأكد من ظهور القطعة عند تحديدها من القائمة
+            if (!item.visible) {
+                item.visible = true;
+            }
+
+            transformControls.attach(item);
+            selectionBox.setFromObject(item);
+            selectionBox.visible = true;
+
+            document.getElementById('selected-item-name').textContent = item.userData.furnitureName;
+            document.getElementById('selected-item-room').textContent = item.userData.roomName;
+
+            noSelMsg.classList.add('hidden');
+            activeControls.classList.remove('hidden');
+            deselectBtn.classList.remove('hidden');
+            renderFurnitureList();
+        }
+
+        function setTransformMode(mode) {
+            transformControls.setMode(mode);
+            const btnTrans = document.getElementById('mode-translate');
+            const btnRot = document.getElementById('mode-rotate');
+
+            if (mode === 'translate') {
+                transformControls.showX = true;
+                transformControls.showY = false;
+                transformControls.showZ = true;
+                btnTrans.className = 'py-1.5 px-2 rounded-xl text-xs font-semibold bg-amber-600 text-white flex items-center justify-center gap-1 transition';
+                btnRot.className = 'py-1.5 px-2 rounded-xl text-xs font-semibold bg-stone-700/80 hover:bg-stone-600 text-stone-200 flex items-center justify-center gap-1 transition';
+            } else {
+                transformControls.showX = false;
+                transformControls.showY = true;
+                transformControls.showZ = false;
+                btnRot.className = 'py-1.5 px-2 rounded-xl text-xs font-semibold bg-amber-600 text-white flex items-center justify-center gap-1 transition';
+                btnTrans.className = 'py-1.5 px-2 rounded-xl text-xs font-semibold bg-stone-700/80 hover:bg-stone-600 text-stone-200 flex items-center justify-center gap-1 transition';
+            }
+        }
+
+        function toggleFurnitureVisibility(item) {
+            const prevVis = item.visible;
+            item.visible = !prevVis;
+
+            pushUndo({
+                type: 'visibility',
+                item: item,
+                oldVis: prevVis,
+                newVis: item.visible
+            });
+
+            if (!item.visible && selectedItem === item) {
+                selectFurniture(null);
+            }
+            renderFurnitureList();
+            showToast(item.visible ? `تم إظهار: ${item.userData.furnitureName}` : `تم إخفاء: ${item.userData.furnitureName}`);
+        }
+
+        function applyColorToItem(item, hexColor) {
+            if (!item) return;
+            const prevColors = [];
+            item.traverse((child) => {
+                if (child.isMesh && child.material && child.material.color) {
+                    prevColors.push({ mesh: child, color: child.material.color.getHex() });
+                    child.material.color.setHex(hexColor);
+                }
+            });
+
+            pushUndo({
+                type: 'color',
+                item: item,
+                prevColors: prevColors,
+                newColor: hexColor
+            });
+            showToast(`تم تحديث لون: ${item.userData.furnitureName}`);
+        }
+
+        function duplicateFurniture(item) {
+            if (!item) return;
+            const clone = item.clone();
+            clone.position.x += 0.65;
+            clone.position.z += 0.65;
+            scene.add(clone);
+            registerFurniture(clone, item.userData.furnitureName + ' (نسخة)', item.userData.roomName);
+            selectFurniture(clone);
+            showToast(`تم إنشاء نسخة من: ${item.userData.furnitureName}`);
+        }
+
+        function pushUndo(action) {
+            undoStack.push(action);
+            document.getElementById('btn-undo').disabled = false;
+        }
+
+        function performUndo() {
+            if (undoStack.length === 0) return;
+            const action = undoStack.pop();
+
+            if (action.type === 'transform') {
+                action.item.position.copy(action.oldPos);
+                action.item.rotation.copy(action.oldRot);
+                if (selectedItem === action.item) selectionBox.update();
+            } else if (action.type === 'visibility') {
+                action.item.visible = action.oldVis;
+                renderFurnitureList();
+            } else if (action.type === 'color') {
+                action.prevColors.forEach(entry => {
+                    entry.mesh.material.color.setHex(entry.color);
+                });
+            }
+
+            if (undoStack.length === 0) {
+                document.getElementById('btn-undo').disabled = true;
+            }
+            showToast('تم التراجع عن آخر تعديل ↩️');
+        }
+
+        // تحديث قائمة مدير عناصر المنزل في الواجهة
+        function renderFurnitureList() {
+            const listEl = document.getElementById('furniture-list');
+            listEl.innerHTML = '';
+
+            interactiveItems.forEach((item) => {
+                const isSelected = selectedItem === item;
+                const row = document.createElement('div');
+                row.className = `flex items-center justify-between px-2.5 py-1.5 rounded-xl text-xs transition cursor-pointer ${
+                    isSelected
+                        ? 'bg-amber-600/40 border border-amber-400/60 text-white'
+                        : 'bg-stone-900/50 hover:bg-stone-800/80 border border-stone-800 text-stone-200'
+                }`;
+
+                const infoDiv = document.createElement('div');
+                infoDiv.className = 'flex items-center gap-1.5 truncate flex-1';
+                infoDiv.innerHTML = `
+                    <span class="${item.visible ? 'opacity-100' : 'opacity-40 line-through'} truncate">${item.userData.furnitureName}</span>
+                    <span class="text-[10px] text-stone-400">(${item.userData.roomName})</span>
+                `;
+                infoDiv.addEventListener('click', () => selectFurniture(item));
+
+                const visBtn = document.createElement('button');
+                visBtn.className = `px-2 py-0.5 rounded-lg text-[11px] font-semibold transition ${
+                    item.visible
+                        ? 'bg-stone-700/80 hover:bg-rose-900/80 text-amber-200'
+                        : 'bg-amber-600/80 hover:bg-amber-500 text-white'
+                }`;
+                visBtn.textContent = item.visible ? '👁️' : 'إظهار';
+                visBtn.title = item.visible ? 'إخفاء القطعة' : 'إظهار القطعة';
+                visBtn.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    toggleFurnitureVisibility(item);
+                });
+
+                row.appendChild(infoDiv);
+                row.appendChild(visBtn);
+                listEl.appendChild(row);
+            });
+        }
+
+        function setupDesignerStudio() {
+            const domEl = renderer.domElement;
+
+            domEl.addEventListener('pointerdown', (e) => {
+                pointerDownPos = { x: e.clientX, y: e.clientY };
+            });
+
+            domEl.addEventListener('pointerup', (e) => {
+                if (isDraggingGizmo) return;
+                // تجاهل النقرة إذا كان المستخدم يسحب لتدوير الكاميرا
+                const dist = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y);
+                if (dist > 6) return;
+
+                const rect = domEl.getBoundingClientRect();
+                pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+                pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+
+                raycaster.setFromCamera(pointer, camera);
+                const visibleItems = interactiveItems.filter(i => i.visible);
+                const intersects = raycaster.intersectObjects(visibleItems, true);
+
+                if (intersects.length > 0) {
+                    // الصعود في شجرة المجسم للوصول إلى الجذر المسجل كقطعة أثاث
+                    let target = intersects[0].object;
+                    while (target && !target.userData.isFurnitureRoot) {
+                        target = target.parent;
+                    }
+                    if (target) {
+                        selectFurniture(target);
+                    }
+                }
+            });
+
+            // أزرار لوحة المهندس
+            document.getElementById('btn-deselect').addEventListener('click', () => selectFurniture(null));
+            document.getElementById('mode-translate').addEventListener('click', () => setTransformMode('translate'));
+            document.getElementById('mode-rotate').addEventListener('click', () => setTransformMode('rotate'));
+
+            document.getElementById('btn-rotate-45').addEventListener('click', () => {
+                if (!selectedItem) return;
+                const oldPos = selectedItem.position.clone();
+                const oldRot = selectedItem.rotation.clone();
+                selectedItem.rotation.y += Math.PI / 4;
+                selectionBox.update();
+                pushUndo({
+                    type: 'transform',
+                    item: selectedItem,
+                    oldPos,
+                    oldRot,
+                    newPos: selectedItem.position.clone(),
+                    newRot: selectedItem.rotation.clone()
+                });
+            });
+
+            document.getElementById('btn-duplicate-item').addEventListener('click', () => duplicateFurniture(selectedItem));
+            document.getElementById('btn-hide-selected').addEventListener('click', () => {
+                if (selectedItem) toggleFurnitureVisibility(selectedItem);
+            });
+
+            document.getElementById('btn-show-all').addEventListener('click', () => {
+                interactiveItems.forEach(item => item.visible = true);
+                renderFurnitureList();
+                showToast('تم إظهار جميع قطع الأثاث في المنزل 👁️');
+            });
+
+            // أزرار الألوان الجاهزة والمخصصة
+            document.querySelectorAll('.color-swatch').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const hex = parseInt(btn.getAttribute('data-color'), 16);
+                    applyColorToItem(selectedItem, hex);
+                });
+            });
+
+            document.getElementById('custom-color-picker').addEventListener('input', (e) => {
+                const hex = parseInt(e.target.value.replace('#', '0x'), 16);
+                if (selectedItem) {
+                    selectedItem.traverse((child) => {
+                        if (child.isMesh && child.material && child.material.color) {
+                            child.material.color.setHex(hex);
+                        }
+                    });
+                }
+            });
+
+            // اختصارات لوحة المفاتيح للمهندس (Ctrl+Z للتراجع، Escape لإلغاء التحديد)
+            window.addEventListener('keydown', (e) => {
+                if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+                    e.preventDefault();
+                    performUndo();
+                } else if (e.key === 'Escape') {
+                    selectFurniture(null);
+                }
+            });
+        }
+
+        // دالة تحريك الكاميرا بسلاسة بين الغرف
+        let targetCamPos = null;
+        let targetLookAt = null;
+
+        function moveCameraTo(pos, lookAt) {
+            targetCamPos = new THREE.Vector3(...pos);
+            targetLookAt = new THREE.Vector3(...lookAt);
+        }
+
+        function setupUIControls() {
+            document.getElementById('btn-cam-overview').addEventListener('click', () => {
+                // إخفاء السقف تلقائياً عند عرض مخطط المنزل العلوي لرؤية الغرف بوضوح
+                roofVisible = false;
+                roofGroup.visible = false;
+                moveCameraTo([10.5, 11.5, 14.0], [-2.0, 0.8, 2.0]);
+            });
+            document.getElementById('btn-cam-main').addEventListener('click', () => {
+                roofVisible = true;
+                roofGroup.visible = true;
+                moveCameraTo([4.6, 2.2, 3.2], [-1.0, 1.4, -1.2]);
+            });
+            document.getElementById('btn-cam-dining').addEventListener('click', () => {
+                roofVisible = false;
+                roofGroup.visible = false;
+                moveCameraTo([-2.2, 3.2, 4.8], [-6.5, 1.0, -0.2]);
+            });
+            document.getElementById('btn-cam-bedroom').addEventListener('click', () => {
+                roofVisible = false;
+                roofGroup.visible = false;
+                moveCameraTo([3.8, 2.8, 8.8], [-0.5, 1.0, 5.5]);
+            });
+            document.getElementById('btn-cam-bath').addEventListener('click', () => {
+                roofVisible = false;
+                roofGroup.visible = false;
+                moveCameraTo([-5.2, 3.2, 9.8], [-6.8, 1.0, 6.5]);
+            });
+            document.getElementById('btn-toggle-lights').addEventListener('click', () => {
+                lightsOn = !lightsOn;
+                warmStripLights.forEach(l => l.visible = lightsOn);
+                warmStripMeshes.forEach(m => m.material.color.setHex(lightsOn ? 0xffaa44 : 0x3b2c1e));
+                if (blueStripLight) blueStripLight.visible = lightsOn;
+                if (blueStripMesh) blueStripMesh.material.color.setHex(lightsOn ? 0x88ccff : 0x223344);
+                if (pendantLight) pendantLight.intensity = lightsOn ? 1.1 : 0.25;
+            });
+            document.getElementById('btn-toggle-roof').addEventListener('click', () => {
+                roofVisible = !roofVisible;
+                roofGroup.visible = roofVisible;
+            });
+            document.getElementById('btn-undo').addEventListener('click', performUndo);
+
+            // تصدير لقطة عالية الدقة للمشروع
+            document.getElementById('btn-export-img').addEventListener('click', () => {
+                const prevSel = selectedItem;
+                // إخفاء أسهم التحديد مؤقتاً لالتقاط صورة نظيفة احترافية
+                if (prevSel) {
+                    transformControls.detach();
+                    selectionBox.visible = false;
+                }
+                renderer.render(scene, camera);
+                const dataURL = renderer.domElement.toDataURL('image/png');
+                const link = document.createElement('a');
+                link.download = 'interior-design-3d-render.png';
+                link.href = dataURL;
+                link.click();
+
+                if (prevSel) {
+                    selectFurniture(prevSel);
+                }
+                showToast('تم تصدير صورة التصميم بنجاح 📸');
+            });
+        }
+
+        function onWindowResize() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+
+            // تحريك الكاميرا بسلاسة عند الضغط على أزرار الزوايا
+            if (targetCamPos && targetLookAt) {
+                camera.position.lerp(targetCamPos, 0.06);
+                controls.target.lerp(targetLookAt, 0.06);
+                if (camera.position.distanceTo(targetCamPos) < 0.05) {
+                    targetCamPos = null;
+                    targetLookAt = null;
+                }
+            }
+
+            controls.update();
+            renderer.render(scene, camera);
+        }
+
+        // بدء التشغيل عند اكتمال تحميل الصفحة
+        window.onload = function () {
+            init();
+            animate();
+        };
+    </script>
+</body>
+</html>
